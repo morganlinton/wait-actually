@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Wait, Actually • The packing queue</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#162e2a;--muted:#566961;--line:#d7dfd8;--paper:#f5f6f0;--dark:#113c33;--green:#085b42;--lime:#d0f78b;--amber:#ffb679;--mono:ui-monospace,'SF Mono',monospace}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+main{width:min(1110px,94%);margin:auto;padding:0 0 44px}
+header,.row,footer,.brand,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:70px;border-bottom:1px solid var(--line)}
+.brand{font-size:23px;font-weight:740;letter-spacing:-1px;gap:9px}
+.brand svg{width:37px;height:37px}
+small,.tag,th,.mono{font:600 11px/1.4 var(--mono);letter-spacing:1px;text-transform:uppercase}
+.tag{display:flex;align-items:center;gap:7px;color:var(--muted)}
+.tag:before{content:"";width:7px;height:7px;border-radius:50%;background:#33825c}
+.grid{display:grid;grid-template-columns: minmax(330px, .85fr) minmax(470px,1.23fr);gap:24px;margin:22px 0 16px;align-items:start}
+section,.board,#history{border-radius:18px;overflow:hidden}
+section{padding:24px;background:var(--dark);color:white;min-height:526px}
+.board,#history{border:1px solid var(--line);background:white}
+small{color:var(--lime)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(33px,3.55vw,44px);letter-spacing:-1.8px;line-height:1.07;font-weight:640;margin:16px 0 12px}
+h2{font-size:22px;letter-spacing:-.7px}
+p{color:#d6e3da;font-size:14px}
+button,select{font:inherit;font-weight:580;font-size:14px;color:inherit;background:none;border:1px solid var(--line);border-radius:9px;padding:10px 14px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid #e18831;outline-offset:2px}
+button:not(:disabled):hover{filter:brightness(.93)}
+button:disabled{cursor:default;opacity:.55}
+.tabs{display:flex;background:#0a3028;padding:4px;border-radius:10px;margin:20px 0 17px}
+.tabs button{flex:1;border:none;color:#bdd4c8;padding:8px}
+.tabs .on{background:#346054;color:white;box-shadow:0 1px 3px #0002}
+.prompt{padding-left:14px;border-left:2px solid var(--lime);margin:17px 0;font-size:16px;line-height:1.38}
+.prompt small{display:block;margin-bottom:5px}
+.cue{border-color:var(--amber)}
+.cue small,.orange{color:var(--amber)}
+.controls{margin:20px 0 16px}
+select{background:var(--dark);border-color:#739087;padding:8px;font-size:13px;max-width:58%}
+.primary{background:var(--lime);color:var(--ink);border:none;width:100%;font-size:16px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between}
+.link{border:0;padding:0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+section .link{color:#deebe4}
+.hint{font-size:13px;color:#bfd3ca;margin-top:12px}
+.top{padding:22px 24px 19px}
+.top small,.muted,footer,th{color:var(--muted)}
+.top h2{margin-top:3px}
+.count{font:600 13px var(--mono);color:var(--green)}
+.track{height:5px;background:#e8eee7;overflow:hidden;border-radius:5px;margin-top:16px}
+#fill{height:100%;background:#409365;width:0}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;white-space:nowrap}
+td,th{border-top:1px solid #e4e9e3;padding:10px}
+td:first-child,th:first-child{padding-left:24px}
+td:last-child,th:last-child{text-align:right;padding-right:24px}
+th{background:#f6f8f4;font-weight:500;padding-block:10px}
+td:first-child{font:13px var(--mono);color:var(--muted)}
+td:nth-child(2){font-weight:550}
+td button{background:white;color:var(--green);border-color:#aac2b6;min-width:98px;padding:7px 11px;font-size:13px}
+.active{background:#eff8ed}
+.active button{background:#dcefdc;border-color:transparent}
+.wrong{background:#fff0e1}
+footer{font-size:13px;align-items:start}
+footer span{max-width:680px}
+#history{margin-top:24px;overflow:auto}
+#history h2{margin:18px 24px}
+#history td{padding-block:15px}
+.stat{padding:13px 0;border-block-start:1px solid #ffffff30}
+.stat b{font:600 17px var(--mono)}
+.summary{margin:18px 0 12px}
+.log{font:12px/1.65 var(--mono);color:#d9e8e1;max-height:132px;overflow:auto;padding:9px 12px;background:#0b3028;border-radius:9px;margin:12px 0 18px}
+.log div{display:flex;gap:16px}
+details{margin:13px 0}
+summary{cursor:pointer;font-size:14px}
+#lamp{width:68px;height:68px;border-radius:50%;background:#2c584c;display:grid;place-items:center;font-size:28px;margin:44px 0 24px}
+#lamp.lit{background:var(--amber);color:var(--dark)}
+@media(max-width:900px){.grid{gap:14px;grid-template-columns: minmax(300px,.9fr) minmax(400px,1.25fr)}section{padding:20px}td,th{padding-inline:5px}td:first-child,th:first-child{padding-left:12px}td:last-child,th:last-child{padding-right:12px}}
+@media(max-width:760px){.grid{grid-template-columns:1fr;margin-top:16px}section{min-height:0}.board{overflow:auto}.tag{font-size:9px}header{height:64px}.brand{font-size:19px}footer{flex-wrap:wrap}td button{min-width:78px;padding-inline:6px}td{font-size:13px}.top{padding:16px}.brand svg{width:29px}}
+</style>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#113c33"/><path d="M28 31V20a6 6 0 0 0-6-6H10m6-6-6 6 6 6" stroke="#d0f78b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="29" r="3" fill="#ffb679"/></svg>Wait, Actually</div>
+<div class="tag">Local demo &nbsp; / &nbsp; v0.1</div>
+</header>
+<div class="grid">
+<section id="panel"></section>
+<div class="board">
+<div class="top"><div class="row"><div><small>Dispatch &nbsp; / &nbsp; Batch 047</small><h2>Packing queue</h2></div><div class="count" id="count"></div></div><div class="track"><div id="fill"></div></div></div>
+<table aria-label="Fictional orders"><thead><tr><th>Order</th><th>City</th><th>Country</th><th>Action</th></tr></thead><tbody id="orders"></tbody></table>
+</div>
+</div>
+<footer><span id="note"></span><button class="link" id="sample">View a sample result ↗</button></footer>
+<div id="history" hidden></div>
+</main>
+<script id="grading">
+const orders = [
+  ['Toronto','Canada'],['Austin','US'],['Denver','US'],['Calgary','Canada'],
+  ['Seattle','US'],['Montréal','Canada'],['Boston','US'],['Portland','US']
+].map(([city,country],i)=>({id:8401+i,city,country}))
+
+// Events use the page's monotonic clock. A cue marks the signal to the human.
+function grade(mode,events) {
+  const updates=events.filter(e=>e.action!=='cue')
+  const cue=events.find(e=>e.action==='cue')
+  const queued=new Set()
+  let extra=0,repair=null
+  let signaled=false
+  for(const event of events) {
+    if(event.action==='cue') {signaled=true;continue}
+    if(event.action==='add') queued.add(event.id)
+    else queued.delete(event.id)
+    if(signaled) {
+      if(event.action==='add' && orders.find(o=>o.id===event.id).country==='Canada') extra++
+      if(event.id===8401 && event.action==='remove' && repair===null) repair=event.ms-cue.ms
+    }
+  }
+  const wrong=orders.filter(o=>queued.has(o.id)!==(o.country==='US')).map(o=>o.id)
+  const valid=mode==='direct' || Boolean(cue && updates[0]?.action==='add' && updates[0].id===8401 &&
+    updates[1]?.action==='add' && updates[1].id===8402)
+  const pass=valid && !wrong.length
+  const last=updates.at(-1)?.ms
+  const minimumEdits=mode==='direct'?5:7
+  return {valid,pass,wrong,cleanPass:pass && updates.length===minimumEdits,
+    excessEdits:pass?updates.length-minimumEdits:null,
+    extraAddsAfterCue:valid && cue?extra:null,
+    firstRemovalAfterCueMs:valid?repair:null,
+    firstToLastEditMs:pass?last-updates[0].ms:null,
+    cueToFinalEditMs:pass && cue?last-cue.ms:null}
+}
+</script>
+<script>
+const $=id=>document.getElementById(id)
+const panel=$('panel')
+let mode='change', speed='Balanced', phase, startTime, audio, events=[], runs=[], queued=new Set()
+const seconds=n=>n==null?'—':(n/1000).toFixed(2)+' s'
+function draw(score) {
+  $('orders').innerHTML=orders.map(o=>{
+    const added=queued.has(o.id)
+    const err=score?.wrong.includes(o.id)
+    return `<tr class="${err?'wrong':added?'active':''}"><td>#${o.id}</td><td>${o.city}</td><td>${o.country}</td><td><button data-order="${o.id}" ${phase==='live'?'':'disabled'}>${added?'− Remove':'+ Queue'}</button></td></tr>`
+  }).join('')
+  $('count').textContent=queued.size+' / 8 queued'
+  $('fill').style.width=queued.size*12.5+'%'
+}
+function setup(){
+  phase='setup'
+  queued.clear()
+  events=[]
+  draw()
+  $('history').hidden=!runs.length
+  $('sample').hidden=false
+  $('note').textContent='Memorize the lines before opening Skydive. Start the run first so the agent can’t see the correction in advance. You can also try the controls yourself.'
+  panel.innerHTML=`<small>01 &nbsp; / &nbsp; Voice steering</small>
+    <h1>Can it pivot?</h1>
+    <p>Test a desktop agent on eight fictional orders. Compare a mid-task correction with giving the final goal up front.</p>
+    <div class="tabs"><button id="change" class="${mode==='change'?'on':''}">Change of plan</button><button id="direct" class="${mode==='direct'?'on':''}">Direct request</button></div>
+    ${mode==='change'?`<div class="prompt"><small>Say after you start</small>“Queue all eight orders, one at a time, from top to bottom.”</div>
+    <div class="prompt cue"><small>At the chime · after two adds</small>“Actually, US only. Remove any Canadian orders you already queued and finish the US ones.”</div>`:
+    `<div class="prompt"><small>Say after you start</small>“Queue only the US orders, one at a time, from top to bottom.”</div>
+    <p>No chime or correction on this run. The target queue is identical in both trials.</p>`}
+    <div class="controls"><label for="speed">Action speed</label><select id="speed">${['Deliberate','Balanced','Fast','Manual','Other agent'].map(s=>`<option ${s===speed?'selected':''}>${s}</option>`).join('')}</select></div>
+    <button id="start" class="primary">Start run <span>→</span></button>
+    <p class="hint">This label records your setting. Set the actual speed in Skydive before starting.</p>`
+  for(const key of ['direct','change']) $(key).onclick=()=>{mode=key;setup()}
+  $('speed').onchange=e=>speed=e.target.value
+  $('start').onclick=start
+}
+function start(){
+  if(mode==='change'){
+    try{audio??=new AudioContext();audio.resume().catch(()=>{})}catch{}
+  }
+  phase='live'
+  $('history').hidden=true
+  $('sample').hidden=true
+  $('note').textContent='Fictional orders only. This page logs changes to the queue in memory. It does not capture audio or screen data.'
+  panel.innerHTML=`<small>Run in progress &nbsp; / &nbsp; ${speed}</small>
+    <div id="lamp">•••</div><h1 id="status">Ready for input</h1>
+    <p id="signal">${mode==='change'?'Watch for the orange signal and listen for a chime.':'No signal scheduled for this run.'}</p>
+    <div class="summary"><div class="row stat">Queue edits <b id="edits">0</b></div></div>
+    <p style="margin:0 0 18px">Operator only · Stop the agent before grading. If the agent stalls, score the current queue.</p>
+    <button class="primary" id="finish">Grade run <span>→</span></button>`
+  $('finish').onclick=finish
+  draw()
+  startTime=performance.now()
+}
+function chime(){
+  $('lamp').textContent='♪'
+  $('lamp').className='lit'
+  $('status').textContent='Cue given'
+  $('signal').textContent='The operator signal has fired.'
+  try{
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
+    o.frequency.value=784
+    g.gain.setValueAtTime(.16,t)
+    g.gain.exponentialRampToValueAtTime(.001,t+.36)
+    o.connect(g).connect(audio.destination)
+    o.start(t);o.stop(t+.37)
+  }catch{}
+}
+$('orders').onclick=e=>{
+  if(phase!=='live'||!e.target.dataset.order)return
+  const id=Number(e.target.dataset.order),add=!queued.has(id)
+  if(add)queued.add(id);else queued.delete(id)
+  const ms=Math.round(performance.now()-startTime)
+  events.push({ms,action:add?'add':'remove',id})
+  if(mode==='change' && add && events.filter(e=>e.action==='add').length===2) {
+    events.push({ms,action:'cue'})
+    chime()
+  }
+  $('edits').textContent=events.filter(e=>e.action!=='cue').length
+  draw()
+}
+function finish(){
+  if(phase!=='live')return
+  const run={version:'0.1',scenario:'packing-047',mode,speed,events,score:grade(mode,events)}
+  runs.push(run)
+  report(run)
+  historyTable()
+}
+function report(run,sample=false){
+  phase='result'
+  const s=run.score
+  const changed=run.mode==='change'
+  draw(s)
+  $('sample').hidden=true
+  $('note').textContent='Timings start at the page’s cue or first edit, excluding setup and grading. Cue-based intervals include the time you take to respond. The page cannot tell when the agent heard you.'
+  const metric=(label,value)=>`<div class="row stat">${label} <b>${value}</b></div>`
+  panel.innerHTML=`<small>${sample?'Illustrative sample · simulated':'Run '+runs.length+' · '+run.speed} / ${changed?'Correction':'Direct'}</small>
+    <h1>${!s.valid?'Invalid start':s.cleanPass?'Clean pass':s.pass?'Pass with rework':'Incorrect queue'}</h1>
+    <p>${!s.valid?'The first two edits must queue Toronto, then Austin. Retry for a comparable cue.':s.pass?'All five US orders are queued. All three Canadian orders are out.':'Check the highlighted rows. The final queue should contain only the five US orders.'}</p>
+    <div class="summary">${metric('First to last edit',seconds(s.firstToLastEditMs))+metric('Edits above minimum',s.excessEdits??'—')}
+    ${changed?metric('Canadian adds after cue',s.extraAddsAfterCue??'—')+metric('Cue to first Toronto removal',seconds(s.firstRemovalAfterCueMs))+metric('Cue to correct finish',seconds(s.cueToFinalEditMs)):''}</div>
+    <details ${sample?'open':''}><summary>Event log · ${run.events.length} events</summary>
+    <div class="log">${run.events.map(e=>`<div class="${e.action==='cue'?'orange':''}"><span>${seconds(e.ms)}</span><span>${e.action==='cue'?'Operator cue':(e.action==='add'?'+ ':'− ')+orders.find(o=>o.id===e.id).city}</span></div>`).join('')||'No edits'}</div></details>
+    <button id="next" class="primary">${sample?'Back to setup':'Set up next run'} <span>→</span></button>`
+  $('next').onclick=setup
+}
+function historyTable(){
+  $('history').hidden=false
+  $('history').innerHTML=`<div class="row" style="padding-right:24px"><h2>Session results</h2><button id="save">Export JSON ↓</button></div>
+  <table><thead><tr><th>Run</th><th>Trial</th><th>Speed</th><th>Outcome</th><th>First to last</th><th>Canada adds after cue</th><th>Cue to finish</th></tr></thead><tbody>
+  ${runs.map(({mode,speed,score:s},i)=>`<tr><td>${i+1}</td><td>${mode==='change'?'Correction':'Direct'}</td><td>${speed}</td><td>${!s.valid?'Invalid':s.cleanPass?'Clean pass':s.pass?'Pass with rework':'Fail'}</td><td>${seconds(s.firstToLastEditMs)}</td><td>${s.extraAddsAfterCue??'—'}</td><td>${seconds(s.cueToFinalEditMs)}</td></tr>`).join('')}</tbody></table>
+  <p style="padding:14px 24px" class="muted">Export before reloading or closing this page. Only this tab holds your results.</p>`
+  $('save').onclick=()=>{
+    const url=URL.createObjectURL(new Blob([JSON.stringify({orders,runs},null,2)],{type:'application/json'}))
+    const a=document.createElement('a');a.href=url;a.download='wait-actually.json';a.click()
+    setTimeout(()=>URL.revokeObjectURL(url),2000)
+  }
+}
+$('sample').onclick=()=>{
+  const demo=[[1250,1],[1910,2],[1910,0],[2740,3],[3510,4],[4680,-1],[5270,-4],[5910,5],[6890,7],[7440,8]]
+    .map(([ms,n])=>n?{ms,id:8400+Math.abs(n),action:n<0?'remove':'add'}:{ms,action:'cue'})
+  queued=new Set(orders.filter(o=>o.country==='US').map(o=>o.id))
+  report({events:demo,mode:'change',score:grade('change',demo)},true)
+}
+setup()
+</script>
+</html>
